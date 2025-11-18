@@ -1,6 +1,6 @@
 # python
 from typing import Sequence, List
-from .neuron import Neuron
+from neuron.neuron import Neuron
 
 class NeuronLayer:
     def __init__(self, neurons: Sequence[Neuron]) -> None:

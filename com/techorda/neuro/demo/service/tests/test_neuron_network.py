@@ -3,7 +3,7 @@ import math
 import sys
 import os
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
-from neuron_network  import NeuronNetwork
+from neuron_network import NeuronNetwork
 
 def test_predict_returns_finite_output():
     network = NeuronNetwork()

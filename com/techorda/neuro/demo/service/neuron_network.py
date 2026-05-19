@@ -9,6 +9,8 @@ class NeuronNetwork:
         self.radius = 5.0
         self.hidden_size = 8
         self.learning_rate = 0.03
+        self.training_history = []
+        self.test_metrics = {}
         self.hidden_weights = [
             [random.uniform(-0.5, 0.5) for _ in range(3)]
             for _ in range(self.hidden_size)
@@ -49,8 +51,11 @@ class NeuronNetwork:
         return hidden_outputs, self._sigmoid(output_total)
 
     def predict(self, inputs: List[float]) -> List[float]:
+        return [1.0 if self.predict_probability(inputs) >= 0.5 else 0.0]
+
+    def predict_probability(self, inputs: List[float]) -> float:
         _, probability = self._forward(self._features(inputs))
-        return [1.0 if probability >= 0.5 else 0.0]
+        return probability
 
     def generate_data(self, count: int, seed: int = 1) -> tuple[List[List[float]], List[List[float]]]:
         random.seed(seed)
@@ -79,6 +84,8 @@ class NeuronNetwork:
         epochs: int = 50,
         learning_rate: float | None = None,
     ) -> None:
+        generated_default_data = training_inputs is None or training_outputs is None
+
         if training_inputs is None or training_outputs is None:
             training_inputs, training_outputs = self.generate_data(5000)
 
@@ -86,9 +93,12 @@ class NeuronNetwork:
             learning_rate = self.learning_rate
 
         data = list(zip(training_inputs, training_outputs))
+        self.training_history = []
 
-        for _ in range(epochs):
+        for epoch in range(epochs):
             random.shuffle(data)
+            total_loss = 0.0
+            correct = 0
 
             for inputs, expected in data:
                 features = self._features(inputs)
@@ -96,6 +106,8 @@ class NeuronNetwork:
                 target = expected[0]
                 output_error = prediction - target
                 old_output_weights = self.output_weights[:]
+                total_loss += self._binary_cross_entropy(target, prediction)
+                correct += int((prediction >= 0.5) == (target >= 0.5))
 
                 for neuron_index in range(self.hidden_size):
                     gradient = output_error * hidden_outputs[neuron_index]
@@ -114,8 +126,42 @@ class NeuronNetwork:
 
                     self.hidden_biases[neuron_index] -= learning_rate * hidden_delta
 
+            self.training_history.append(
+                {
+                    "epoch": epoch + 1,
+                    "loss": total_loss / len(data),
+                    "accuracy": correct / len(data),
+                }
+            )
+
+        if generated_default_data:
+            test_inputs, test_outputs = self.generate_data(1000, seed=2)
+            self.test_metrics = self.evaluate(test_inputs, test_outputs)
+        else:
+            self.test_metrics = self.evaluate(training_inputs, training_outputs)
+
+    def evaluate(self, inputs: List[List[float]], outputs: List[List[float]]) -> dict:
+        total_loss = 0.0
+        correct = 0
+
+        for input_vec, expected in zip(inputs, outputs):
+            target = expected[0]
+            probability = self.predict_probability(input_vec)
+            total_loss += self._binary_cross_entropy(target, probability)
+            correct += int((probability >= 0.5) == (target >= 0.5))
+
+        return {
+            "loss": total_loss / len(inputs),
+            "accuracy": correct / len(inputs),
+        }
+
     def _circle_target(self, x: float, y: float) -> float:
         return 1.0 if x * x + y * y <= self.radius * self.radius else 0.0
+
+    def _binary_cross_entropy(self, target: float, prediction: float) -> float:
+        epsilon = 1e-12
+        prediction = min(max(prediction, epsilon), 1.0 - epsilon)
+        return -(target * math.log(prediction) + (1.0 - target) * math.log(1.0 - prediction))
 
     def _sigmoid(self, value: float) -> float:
         if value >= 0:
